@@ -1,50 +1,51 @@
-# SignalK to Windy (windy-plugin-signalk-to-windy)
+# SignalK to Windy
 
-A Windy.com plugin that shows live boat data from a **Signal K** server on the Windy map:
-position, SOG, COG, heading, apparent wind and true wind (TWS/TWD). On the map it draws a
-yellow boat icon (rotated by heading/COG), a blue true-wind arrow, and the boat's track.
+See your boat live on the Windy map.
 
-## Why a WebSocket and not TCP 10110?
-Browsers and the Windy mobile app cannot open raw TCP sockets. Signal K already parses the
-NMEA 0183 data (which it also publishes on TCP `10110`) and serves the same values as JSON on
-its WebSocket stream. The plugin connects to that stream:
+This Windy plugin reads your boat's instruments from a **Signal K** server and shows them on
+[Windy.com](https://www.windy.com) and in the Windy app, on top of the weather forecast.
 
-```
-ws://localhost:3000/signalk/v1/stream?subscribe=none
-```
+![SignalK to Windy](src/screenshot.jpg)
 
-This is the default, for a Signal K server on the same computer. If Signal K runs on another
-machine (e.g. a Raspberry Pi on the boat), enter its address in the plugin, such as
-`ws://192.168.1.50:3000/signalk/v1/stream?subscribe=none`. The address is stored in `localStorage`.
+## What you get
+- **Your boat on the map**: a yellow boat that points where you are heading, with your track behind it.
+- **Wind and current arrows**: true wind (blue) and current (green) next to the boat.
+- **Data strip**: a small bar by Windy's timeline with speed, course, heading, wind and current.
+  It stays on the map when you close the plugin.
+- **Follow boat**: a button on the strip keeps the map centred on your boat.
+- **Forecast vs measured**: compares the wind Windy forecasts at your position with the wind your boat measures.
+- **Route start → boat**: when Windy's route planner is open, one tap moves the first point of
+  your route to where the boat is now.
+- **Connection lost warning**: if no data arrives for 15 seconds, the dot on the strip turns red
+  and the plugin keeps trying to reconnect.
 
-## Signal K settings
-- If Security is on: under *Server → Security*, turn on **Allow Readonly Access**
-  (the plugin does not log in).
-- If no true wind is received, it is calculated from apparent wind plus SOG and heading
-  (shown with `*` in the table).
+## What you need
+- A [Signal K](https://signalk.org) server on the boat (for example on a Raspberry Pi) that receives
+  your GPS, compass and wind data.
+- Your phone or computer on the same network (the boat's Wi-Fi).
 
-## ws:// vs wss:// (important)
-windy.com is HTTPS. Browsers may block a `ws://` connection to a local-network IP from an
-HTTPS page (mixed content). If the error message appears:
-1. Turn on SSL in Signal K (the default HTTPS port is `3443`).
-2. Open `https://<signalk-ip>:3443` once in the browser and accept the certificate.
-3. Change the address in the plugin to `wss://<signalk-ip>:3443/signalk/v1/stream?subscribe=none`.
+## How to use it
+1. Open the plugin from the Windy menu.
+2. Enter your Signal K address, for example:
+   `ws://192.168.1.50:3000/signalk/v1/stream?subscribe=none`
+   (put your own server's IP address in place of `192.168.1.50`).
+3. Tap **Connect**. The boat appears on the map.
 
-In the mobile app it is hard to accept a self-signed certificate. A long-term fix is a real
-certificate (Let's Encrypt, or a Cloudflare Tunnel / Tailscale Funnel).
+The plugin remembers the address. After you restart Windy, open the plugin from the menu once and it
+connects again.
 
-## Development
+## If it does not connect
+- **Signal K security**: if security is on in Signal K, turn on *Server → Security →
+  Allow Readonly Access*. The plugin only reads data and does not log in.
+- **Browser on a computer**: windy.com is a secure (https) page, so some browsers block a plain
+  `ws://` address. The Windy app on the phone does not have this problem. In a browser you can turn
+  on SSL in Signal K and use `wss://<ip>:3443/signalk/v1/stream?subscribe=none` instead (open
+  `https://<ip>:3443` once and accept the certificate first).
+
+## For developers
 ```
 npm install
 npm start
 ```
-1. Open https://localhost:9999/plugin.js once and accept the certificate.
-2. At https://www.windy.com/developer-mode, load the plugin from `https://localhost:9999/plugin.js`.
-
-## Publishing (needed for mobile)
-1. Get a *Windy Plugins* key from https://api.windy.com/keys.
-2. Push this folder to a GitHub repo and add the key as the
-   `Settings → Secrets → Actions` secret **`WINDY_API_KEY`**.
-3. In the Actions tab, run the **publish-plugin** workflow; the install URL appears in the log.
-4. Install from that URL in the Windy mobile app as well (`private: true` keeps it out of the gallery).
-Raise the `version` in `src/pluginConfig.ts` for every new release.
+Then open https://www.windy.com/developer-mode and load `https://localhost:9999/plugin.js`.
+New versions are published with the `publish-plugin` GitHub workflow (needs the `WINDY_API_KEY` secret).
