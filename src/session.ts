@@ -218,6 +218,13 @@ const STRIP_BOTTOM_PX = 62;
 const LEFT_PX = 10;
 const GAP_PX = 6;
 const MIN_WIDTH_PX = 200;
+/** Phone: step when scanning the strip's band for Windy's buttons */
+const SCAN_STEP_PX = 6;
+const MAP_SELECTOR = '.maplibregl-map, .leaflet-container, #map-container';
+
+/** The map itself (or the bare page): not an obstacle for the strip */
+const isMapOrPage = (e: Element) =>
+    e === document.body || e === document.documentElement || !!e.closest(MAP_SELECTOR);
 
 /**
  * The highest time bubble on screen. There is one per timeline: the main one, and the route
@@ -235,8 +242,7 @@ const topBubble = (host: HTMLElement): { el: HTMLElement; top: number } | undefi
             .elementsFromPoint(r.left + r.width / 2, r.top + r.height / 2)
             .find(e => !host.contains(e));
         const timeline = el.parentElement;
-        const uncovered =
-            !onTop || timeline?.contains(onTop) || !!onTop.closest('.maplibregl-map, .leaflet-container, #map-container');
+        const uncovered = !onTop || timeline?.contains(onTop) || !!onTop.closest(MAP_SELECTOR);
         if (uncovered && (!best || r.top < best.top)) best = { el, top: r.top };
     }
     return best;
@@ -268,9 +274,29 @@ const mountStrip = () => {
             const host = stripHost;
             const bubble = topBubble(host);
             if (bubble) {
-                if (host.parentElement !== document.body) document.body.appendChild(host);
+                const floating = host.parentElement === document.body;
+                // Windy's buttons on the right (menu, layers...) can be level with the strip: keep
+                // the strip to their left. Scans the right half of the strip's band for anything
+                // on top that is not the map (uses last second's position; it settles in a tick).
+                let right = innerWidth;
+                if (floating) {
+                    const r = host.getBoundingClientRect();
+                    for (const y of [r.top + 2, (r.top + r.bottom) / 2, r.bottom - 2]) {
+                        for (let x = innerWidth / 2; x < right; x += SCAN_STEP_PX) {
+                            const onTop = document.elementsFromPoint(x, y).find(e => !host.contains(e));
+                            if (onTop && !isMapOrPage(onTop)) {
+                                right = x;
+                                break;
+                            }
+                        }
+                    }
+                } else {
+                    document.body.appendChild(host);
+                }
+                const rightGap = right < innerWidth ? Math.round(innerWidth - right + GAP_PX) : 0;
                 host.style.cssText =
-                    `position:fixed;left:0;right:0;z-index:20;bottom:${Math.round(innerHeight - bubble.top + GAP_PX)}px`;
+                    `position:fixed;left:0;right:${rightGap}px;z-index:20;` +
+                    `bottom:${Math.round(innerHeight - bubble.top + GAP_PX)}px`;
             } else if (host.parentElement !== slot) {
                 host.style.cssText = '';
                 slot.appendChild(host);
