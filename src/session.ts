@@ -1,6 +1,6 @@
 /**
  * The tracking session lives at module level, so the connection, the boat on the map and the
- * data strip under the timeline stay when the plugin panel is closed. Only "Disconnect" ends it.
+ * data strip by the timeline stay when the plugin panel is closed. Only "Disconnect" ends it.
  */
 import bcast from '@windy/broadcast';
 import { map } from '@windy/map';
@@ -244,8 +244,8 @@ const topBubble = (host: HTMLElement): { el: HTMLElement; top: number } | undefi
 
 const mountStrip = () => {
     if (strip) return;
-    // Phone: Windy's own slot right below the timeline. Desktop: the timeline is pinned to the
-    // bottom edge with nothing below it, so the strip sits just above it.
+    // The strip sits just above the timeline's time bubble (see the fit functions below). On a
+    // phone it starts in Windy's slot below the timeline, the fallback when no bubble is found.
     const slot = isMobile
         ? document.querySelector<HTMLElement>('[data-plugin="bottom-below-controls-mobile"]')
         : null;
@@ -260,14 +260,14 @@ const mountStrip = () => {
     strip = new Strip({ target: stripHost, props: { mobile: isMobile } });
 
     if (isMobile && slot) {
-        // The route planner covers the slot below the main timeline: while it is open the strip
-        // (with its "Route start → boat" button) floats just above the planner's time bubble
+        // The slot below the main timeline is mostly hidden in Windy's iPhone app, and the route
+        // planner covers it: the strip floats just above the highest time bubble on screen. The
+        // slot is only used when no bubble is found.
         const fitMobile = () => {
             if (!stripHost) return;
             const host = stripHost;
             const bubble = topBubble(host);
-            const planner = bubble?.el.closest('[class*="rplanner"]');
-            if (planner && bubble) {
+            if (bubble) {
                 if (host.parentElement !== document.body) document.body.appendChild(host);
                 host.style.cssText =
                     `position:fixed;left:0;right:0;z-index:20;bottom:${Math.round(innerHeight - bubble.top + GAP_PX)}px`;

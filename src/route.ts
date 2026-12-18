@@ -1,12 +1,15 @@
 /**
  * Moves the first waypoint of Windy's route planner to the boat.
  *
- * Windy keeps the open route in the URL: /route-planner/<view>/<lat,lon;lat,lon;...>, and
- * opens one with bcast.emit('rqstOpen', 'rplanner', { coords, view }), as its own GPX import
- * does. Opening a right-hand pane (like this plugin's panel) closes the route planner and the
- * route leaves the URL, so the last route seen is remembered here.
+ * The open route is read from its numbered waypoint markers on the map ("distance-icon"; they
+ * exist only while the route planner is open). On windy.com the route is also in the URL,
+ * /route-planner/<view>/<lat,lon;lat,lon;...>, but the mobile app does not update the URL.
+ * A route is (re)opened with bcast.emit('rqstOpen', 'rplanner', { coords, view }), as Windy's
+ * own GPX import does. Opening a right-hand pane (like this plugin's panel) closes the route
+ * planner, so the last route seen is remembered here.
  */
 import bcast from '@windy/broadcast';
+import { map } from '@windy/map';
 import { writable } from 'svelte/store';
 
 export interface Route {
@@ -26,8 +29,11 @@ const POLL_MS = 1000;
 
 let timer: ReturnType<typeof setInterval> | undefined;
 
-/** Reads the open route from the URL; null when the route planner is not open. */
-const readRoute = (): Route | null => {
+/** The route planner view last seen in the URL ('boat' until then) */
+let lastView = 'boat';
+
+/** The open route's waypoints from the URL (windy.com only) */
+const readUrl = (): Route | null => {
     const m = location.pathname.match(ROUTE_RE);
     if (!m) return null;
     const points = decodeURIComponent(m[2])
@@ -35,6 +41,35 @@ const readRoute = (): Route | null => {
         .filter(p => /^-?\d+(\.\d+)?,-?\d+(\.\d+)?$/.test(p.trim()));
     // A saved route opened by id has no coordinates in the URL
     return points.length ? { view: m[1], points } : null;
+};
+
+/** The open route's waypoints from its numbered markers on the map, in order */
+const readMarkers = (): string[] => {
+    const found: { n: number; point: string }[] = [];
+    map.eachLayer((layer: L.Layer) => {
+        const marker = layer as L.Marker;
+        const icon = marker.options?.icon?.options as { className?: string; html?: unknown } | undefined;
+        if (!icon || !String(icon.className ?? '').includes('distance-icon')) return;
+        if (typeof marker.getLatLng !== 'function') return;
+        // html is like '<span class="iconfont">(icon glyph)</span><div>1</div>'
+        const digits = String(icon.html ?? '')
+            .replace(/<[^>]*>/g, '')
+            .match(/\d+/);
+        if (!digits) return;
+        const n = parseInt(digits[0], 10);
+        const { lat, lng } = marker.getLatLng();
+        found.push({ n, point: `${lat.toFixed(5)},${lng.toFixed(5)}` });
+    });
+    return found.sort((a, b) => a.n - b.n).map(f => f.point);
+};
+
+/** Reads the open route; null when the route planner is not open. */
+const readRoute = (): Route | null => {
+    const url = readUrl();
+    if (url) lastView = url.view;
+    const points = readMarkers();
+    if (points.length >= 2) return { view: lastView, points };
+    return url;
 };
 
 const poll = () => {
