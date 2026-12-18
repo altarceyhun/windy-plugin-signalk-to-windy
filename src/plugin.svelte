@@ -1,25 +1,12 @@
-<!-- Phone: Windy's 'small' bottom strip (no Windy classes). Desktop/tablet: the right pane.
+<!-- Same panel on desktop (right pane) and phone (fullscreen).
      The connection and the map layers live in session.ts and stay when this panel closes. -->
-{#if isMobile}
-    <div class="mobile">
-        <div class="mobile__row">
-            <span class="dot dot--{$status}" title={statusText}></span>
-            <input class="url" bind:value={$settings.url} placeholder="ws://localhost:3000/..." />
-            <button on:click={toggle}>{$connected ? 'Stop' : 'Connect'}</button>
-            <label><input type="checkbox" bind:checked={$settings.follow} /> Follow</label>
-        </div>
-        {#if $status === 'error' && $errorText}
-            <div class="err">{$errorText}</div>
-        {/if}
-    </div>
-{:else}
     <section class="plugin__content">
         <div
             class="plugin__title plugin__title--chevron-back"
             role="button"
             tabindex="0"
-            on:click={() => bcast.emit('rqstOpen', 'menu')}
-            on:keydown={e => e.key === 'Enter' && bcast.emit('rqstOpen', 'menu')}
+            on:click={back}
+            on:keydown={e => e.key === 'Enter' && back()}
         >
             {title}
         </div>
@@ -159,7 +146,6 @@
             </div>
         </div>
     </section>
-{/if}
 
 <script lang="ts">
     import bcast from '@windy/broadcast';
@@ -176,7 +162,10 @@
         routeMsg = moveRouteStartToBoat();
     };
 
-    const { title } = config;
+    const { title, name } = config;
+
+    /** Phone: close the fullscreen panel back to the map. Desktop: back to Windy's menu. */
+    const back = () => (isMobile ? bcast.emit('rqstClose', name) : bcast.emit('rqstOpen', 'menu'));
 
     $: statusText =
         $status === 'connected'
@@ -340,21 +329,6 @@
     .note {
         opacity: 0.7;
         margin-top: 6px;
-    }
-    .mobile {
-        background: rgba(32, 32, 32, 0.95);
-        color: #fff;
-        font-size: 12px;
-        padding: 8px 30px 8px 10px;
-    }
-    .mobile__row {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        .url {
-            flex: 1;
-            min-width: 0;
-        }
     }
     button {
         cursor: pointer;
