@@ -24,7 +24,6 @@
             {#if $errorText && $status !== 'connected'}
                 <div class="err">{$errorText}</div>
             {/if}
-            <label class="size-xs"><input type="checkbox" bind:checked={$settings.follow} /> Follow boat</label>
         </div>
 
         <div class="box">

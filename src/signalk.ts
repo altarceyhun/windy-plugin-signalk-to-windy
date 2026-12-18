@@ -55,6 +55,15 @@ const PATHS = [
     'environment.current',
 ];
 
+/**
+ * A server that loses power (or a boat out of Wi-Fi range) never closes the socket, so the
+ * browser keeps it "open" for minutes. No message for this long counts as a lost connection.
+ * Signal K sends position and other values about every second while it is alive.
+ */
+const STALE_MS = 15000;
+/** A connect attempt to an unreachable host can hang this long before it gives up */
+const CONNECT_TIMEOUT_MS = 10000;
+
 const norm360 = (deg: number) => ((deg % 360) + 360) % 360;
 const norm180 = (deg: number) => {
     const d = norm360(deg);
@@ -142,10 +151,42 @@ export function connectSignalK(
     let closed = false;
     let retryMs = 2000;
     let retryTimer: ReturnType<typeof setTimeout> | undefined;
+    let watchTimer: ReturnType<typeof setInterval> | undefined;
+    let openedAt = 0;
+    let lastMsgAt = 0;
+    /** The connection was lost: stay red ('error') while retrying instead of yellow */
+    let lost = false;
+
+    /** Drops the current socket without its close handler and tries again later */
+    const drop = (why: string) => {
+        if (ws) {
+            ws.onopen = ws.onmessage = ws.onerror = ws.onclose = null;
+            try {
+                ws.close();
+            } catch {
+                // ignore
+            }
+            ws = undefined;
+        }
+        lost = true;
+        onStatus('error', why);
+        scheduleRetry();
+    };
+
+    const watch = () => {
+        if (closed || !ws) return;
+        const now = Date.now();
+        if (ws.readyState === WebSocket.CONNECTING && now - openedAt > CONNECT_TIMEOUT_MS) {
+            drop('Connection lost: no answer from the Signal K server');
+        } else if (ws.readyState === WebSocket.OPEN && now - lastMsgAt > STALE_MS) {
+            drop(`Connection lost: no data for ${STALE_MS / 1000} s`);
+        }
+    };
 
     const open = () => {
         if (closed) return;
-        onStatus('connecting');
+        if (!lost) onStatus('connecting');
+        openedAt = Date.now();
         try {
             ws = new WebSocket(url);
         } catch (e) {
@@ -157,6 +198,8 @@ export function connectSignalK(
 
         ws.onopen = () => {
             retryMs = 2000;
+            lastMsgAt = Date.now();
+            lost = false;
             onStatus('connected');
             ws?.send(
                 JSON.stringify({
@@ -167,6 +210,7 @@ export function connectSignalK(
         };
 
         ws.onmessage = ev => {
+            lastMsgAt = Date.now();
             let msg: { updates?: { values?: { path: string; value: unknown }[] }[] };
             try {
                 msg = JSON.parse(String(ev.data));
@@ -188,22 +232,29 @@ export function connectSignalK(
 
         ws.onclose = () => {
             ws = undefined;
-            if (!closed) scheduleRetry();
+            if (closed) return;
+            // A socket that never opened already reported its error in onerror
+            if (lastMsgAt >= openedAt) onStatus('error', 'Connection lost: the server closed the connection');
+            lost = true;
+            scheduleRetry();
         };
     };
 
     const scheduleRetry = () => {
         if (closed) return;
+        if (retryTimer) clearTimeout(retryTimer);
         retryTimer = setTimeout(open, retryMs);
         retryMs = Math.min(retryMs * 2, 15000);
     };
 
     open();
+    watchTimer = setInterval(watch, 2000);
 
     return {
         close: () => {
             closed = true;
             if (retryTimer) clearTimeout(retryTimer);
+            if (watchTimer) clearInterval(watchTimer);
             if (ws) {
                 ws.onclose = null;
                 ws.close();
