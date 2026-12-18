@@ -11,18 +11,16 @@
     <span class="dot dot--{$status}"></span>
     <span class="item"><span class="k">SOG</span> {fmt($boat.sog, 1)} kn</span>
     <span class="item"><span class="k">COG</span> {fmt($boat.cog, 0)}°</span>
-    {#if !mobile}
-        <span class="item"><span class="k">HDG</span> {fmt($boat.hdg, 0)}°</span>
-        <span class="item"><span class="k">AWS</span> {fmt($boat.aws, 1)} kn</span>
-    {/if}
+    <span class="item"><span class="k">HDG</span> {fmt($boat.hdg, 0)}°</span>
+    <span class="item"><span class="k">AWS</span> {fmt($boat.aws, 1)} kn</span>
     <span class="item"><span class="k">TWS</span> {fmt($boat.tws, 1)} kn</span>
     <span class="item"><span class="k">TWD</span> {fmt($boat.twd, 0)}°</span>
-    {#if !mobile && $forecast}
+    {#if $forecast}
         <span class="item fc" title="Windy forecast at the boat, now ({$forecast.model})">
             <span class="k">FCST</span> {fmt($forecast.wind, 1)} kn {fmt($forecast.dir, 0)}°
         </span>
     {/if}
-    {#if !mobile && $boat.drift !== undefined}
+    {#if $boat.drift !== undefined}
         <span class="item cur"><span class="k">CUR</span> {fmt($boat.drift, 1)} kn {fmt($boat.set, 0)}°</span>
     {/if}
     {#if $routeOpen}
@@ -78,8 +76,7 @@
     }
     .strip--mobile {
         border-radius: 0;
-        justify-content: space-between;
-        gap: 6px;
+        gap: 4px 10px;
         padding: 4px 8px;
         font-size: 12px;
     }
